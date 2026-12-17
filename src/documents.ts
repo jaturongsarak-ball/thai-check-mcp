@@ -36,6 +36,7 @@ export interface DocumentCheckResult {
   findingCount: number;
   truncated: boolean;
   findings: DocumentFinding[];
+  warnings: string[];
 }
 
 interface DocumentSegment {
@@ -112,8 +113,10 @@ export async function checkDocument(filePath: string, options: DocumentCheckOpti
   const segments = await extractSegments(format, buffer);
   const maxFindings = resolveMaxFindings(options.maxFindings);
   const findings: DocumentFinding[] = [];
+  const warnings: string[] = [];
   let characterCount = 0;
   let findingCount = 0;
+  let hasReadableText = false;
   for (const segment of segments) {
     const result = checkText(segment.text, {
       maxFindings: MAX_FINDINGS_LIMIT,
@@ -121,9 +124,19 @@ export async function checkDocument(filePath: string, options: DocumentCheckOpti
     });
     characterCount += result.characterCount;
     findingCount += result.findingCount;
+    if (segment.text.trim().length > 0) {
+      hasReadableText = true;
+    } else if (format === "pdf") {
+      warnings.push(
+        `No text layer found on ${segment.location}; the page may be scanned or image-only and was not OCR'd.`,
+      );
+    }
     for (const finding of result.findings) {
       if (findings.length < maxFindings) findings.push({ ...finding, location: segment.location });
     }
+  }
+  if (format !== "pdf" && !hasReadableText) {
+    warnings.push("No text was extracted from the document; it may be empty.");
   }
 
   return {
@@ -134,5 +147,6 @@ export async function checkDocument(filePath: string, options: DocumentCheckOpti
     findingCount,
     truncated: findingCount > findings.length,
     findings,
+    warnings,
   };
 }

@@ -212,6 +212,7 @@ test("checkDocument flags DOCX text with a body location and honours ignoreScrip
     assert.equal(clean.findingCount, 0);
     assert.equal(clean.truncated, false);
     assert.deepEqual(clean.findings, []);
+    assert.deepEqual(clean.warnings, []);
     assert.ok(clean.characterCount > 0);
 
     const result = await checkDocument(badFile);
@@ -330,6 +331,7 @@ test("checkDocument extracts PDF pages with page locations and handles clean PDF
     assert.equal(clean.format, "pdf");
     assert.equal(clean.findingCount, 0);
     assert.equal(clean.truncated, false);
+    assert.deepEqual(clean.warnings, []);
     assert.ok(clean.characterCount > 0);
 
     const badFile = path.join(dir, "bad.pdf");
@@ -356,6 +358,31 @@ test("checkDocument extracts PDF pages with page locations and handles clean PDF
     const ignored = await checkDocument(badFile, { ignoreScripts: ["Cyrillic"] });
     assert.equal(ignored.ok, true);
     assert.equal(ignored.findingCount, 0);
+  });
+});
+
+test("checkDocument warns about text-less PDF pages and empty non-PDF documents", async () => {
+  await withTempDir(async (dir) => {
+    const pdfFile = path.join(dir, "image-only.pdf");
+    await writeFile(pdfFile, makePdf(["", "   ", "Clean page"]));
+    const pdf = await checkDocument(pdfFile);
+    assert.equal(pdf.ok, true);
+    assert.equal(pdf.format, "pdf");
+    assert.equal(pdf.findingCount, 0);
+    assert.ok(pdf.characterCount > 0);
+    assert.deepEqual(pdf.warnings, [
+      "No text layer found on page 1; the page may be scanned or image-only and was not OCR'd.",
+      "No text layer found on page 2; the page may be scanned or image-only and was not OCR'd.",
+    ]);
+
+    const xlsxFile = path.join(dir, "empty.xlsx");
+    await writeFile(xlsxFile, await makeXlsx([{ name: "Empty", rows: [] }]));
+    const xlsx = await checkDocument(xlsxFile);
+    assert.equal(xlsx.ok, true);
+    assert.equal(xlsx.format, "xlsx");
+    assert.equal(xlsx.characterCount, 0);
+    assert.deepEqual(xlsx.findings, []);
+    assert.deepEqual(xlsx.warnings, ["No text was extracted from the document; it may be empty."]);
   });
 });
 

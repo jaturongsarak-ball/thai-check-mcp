@@ -135,6 +135,7 @@ const documentOutputSchema = z.object({
   findingCount: z.number().int(),
   truncated: z.boolean(),
   findings: z.array(documentFindingSchema),
+  warnings: z.array(z.string()),
 });
 
 const scriptListOutputSchema = z.object({
@@ -276,7 +277,7 @@ export function createServer(): McpServer {
     {
       title: "Check a DOCX, XLSX, or PDF document for foreign script characters",
       description:
-        "Extract text from a .docx, .xlsx, or .pdf file (up to 20 MiB) and report characters outside Thai script, ASCII, and common punctuation. Supports ignore_scripts to allow chosen scripts (validated against list_scripts). Each finding includes a location: 'body' for DOCX, the worksheet name for XLSX, or 'page N' for PDF. PDFs must have a text layer; scanned image-only pages are not OCR'd.",
+        "Extract text from a .docx, .xlsx, or .pdf file (up to 20 MiB) and report characters outside Thai script, ASCII, and common punctuation. Supports ignore_scripts to allow chosen scripts (validated against list_scripts). Each finding includes a location: 'body' for DOCX, the worksheet name for XLSX, or 'page N' for PDF. PDFs must have a text layer; scanned image-only pages are not OCR'd, and warnings report any PDF pages without text or documents with no extracted text.",
       inputSchema: {
         path: z
           .string()

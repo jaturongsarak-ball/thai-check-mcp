@@ -44,7 +44,9 @@ Extracts text from a `.docx`, `.xlsx`, or `.pdf` file up to 20 MiB and reports c
 - XLSX: reads every worksheet with `read-excel-file`. Each cell value is converted to text and cells in a row are joined with tabs. `location` is the worksheet name and `line` is the row of the extracted sheet text (normally matching the worksheet row number when data starts at row 1).
 - PDF: extracts the text layer of every page with `unpdf` (PDF.js). `location` is `page N`, and `line` and `column` are relative to that page. Scanned image-only pages have no text layer, so OCR is not performed.
 
-Output is JSON with `ok`, `path`, `format` (`"docx"`, `"xlsx"`, or `"pdf"`), `characterCount`, `findingCount`, `truncated`, and `findings`. Entries in `findings` have the same fields as other tools plus `location`; findings from all parts are combined in document order and capped at `max_findings`. Headers, footers, comments, and text inside images are not checked. Malformed, encrypted, or password-protected files return an error. Supports `ignore_scripts`; ignore markers work when the extracted text contains them.
+Output is JSON with `ok`, `path`, `format` (`"docx"`, `"xlsx"`, or `"pdf"`), `characterCount`, `findingCount`, `truncated`, `findings`, and `warnings`. Entries in `findings` have the same fields as other tools plus `location`; findings from all parts are combined in document order and capped at `max_findings`. Headers, footers, comments, and text inside images are not checked. Malformed, encrypted, or password-protected files return an error. Supports `ignore_scripts`; ignore markers work when the extracted text contains them.
+
+`warnings` is an empty array unless text is missing. For PDFs, every page with no text layer produces a warning; for DOCX and XLSX, a document with no extracted text produces one warning. Warnings do not change `ok`, so callers should check `warnings` and `characterCount` before treating a clean result as complete.
 
 ### `list_scripts`
 

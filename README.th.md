@@ -44,7 +44,9 @@ MCP server แบบ local (stdio) สำหรับตรวจหาอัก
 - XLSX: อ่านทุก worksheet ด้วย `read-excel-file` แปลงค่าในแต่ละเซลล์เป็นข้อความและเชื่อมเซลล์ในแถวเดียวกันด้วย tab; `location` คือชื่อ worksheet และ `line` คือแถวในข้อความของ sheet ที่ดึงออกมา (ปกติตรงกับเลขแถวใน worksheet เมื่อข้อมูลเริ่มที่แถว 1)
 - PDF: ดึงข้อความจาก text layer ของทุกหน้าด้วย `unpdf` (PDF.js); `location` เป็น `page N` และ `line`/`column` เป็นตำแหน่งภายในหน้านั้น PDF ที่เป็นภาพสแกนอย่างเดียวจะไม่มี text layer จึงไม่มีการทำ OCR
 
-ผลลัพธ์เป็น JSON ที่มี `ok`, `path`, `format` (`"docx"`, `"xlsx"` หรือ `"pdf"`), `characterCount`, `findingCount`, `truncated` และ `findings` โดยแต่ละรายการใน `findings` มีฟิลด์เหมือน tool อื่นบวก `location`; finding จากทุกส่วนถูกรวมตามลำดับของเอกสารและตัดตาม `max_findings` ระบบไม่ตรวจหัวกระดาษ ท้ายกระดาษ comment และข้อความในรูปภาพ ไฟล์ที่เสียหาย เข้ารหัสไว้ หรือมีรหัสผ่านจะคืน error รองรับ `ignore_scripts` และ ignore markers ทำงานเมื่อข้อความที่ดึงออกมามี marker นั้นอยู่
+ผลลัพธ์เป็น JSON ที่มี `ok`, `path`, `format` (`"docx"`, `"xlsx"` หรือ `"pdf"`), `characterCount`, `findingCount`, `truncated`, `findings` และ `warnings` โดยแต่ละรายการใน `findings` มีฟิลด์เหมือน tool อื่นบวก `location`; finding จากทุกส่วนถูกรวมตามลำดับของเอกสารและตัดตาม `max_findings` ระบบไม่ตรวจหัวกระดาษ ท้ายกระดาษ comment และข้อความในรูปภาพ ไฟล์ที่เสียหาย เข้ารหัสไว้ หรือมีรหัสผ่านจะคืน error รองรับ `ignore_scripts` และ ignore markers ทำงานเมื่อข้อความที่ดึงออกมามี marker นั้นอยู่
+
+`warnings` จะเป็นอาร์เรย์ว่างถ้ามีข้อความให้ตรวจครบ สำหรับ PDF ทุกหน้าที่ไม่มี text layer จะมี warning หนึ่งรายการ ส่วน DOCX และ XLSX ที่ดึงข้อความไม่ได้เลยจะมี warning หนึ่งรายการ warning ไม่เปลี่ยนค่า `ok` ผู้เรียกควรตรวจ `warnings` และ `characterCount` ก่อนถือว่าผลผ่านสมบูรณ์
 
 ### `list_scripts`
 

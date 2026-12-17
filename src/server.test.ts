@@ -224,6 +224,7 @@ test("check_document scans a DOCX over stdio and rejects unsupported extensions"
       assert.equal(payload.findings[0].location, "body");
       assert.equal(payload.findings[0].script, "Cyrillic");
       assert.equal(payload.findings[0].codePoint, "U+0432");
+      assert.deepEqual(payload.warnings, []);
       assert.deepEqual((result as { structuredContent?: unknown }).structuredContent, payload);
 
       const ignored = await client.callTool({
