@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -16,6 +17,7 @@ import {
   listScripts,
   MAX_FILE_BYTES,
   MAX_FINDINGS_LIMIT,
+  type FolderReader,
 } from "./checker.js";
 
 // "สวัสดี" (hello) written with escapes so this source file stays ASCII-only.
@@ -271,6 +273,17 @@ test("ALLOWED_ROOTS_ENV restricts checkFile and checkFolder to the listed roots"
     assert.equal(insideFolder.scannedFiles, 1);
     await assert.rejects(() => checkFile(path.join(outside, "bad.txt")), /outside THAI_CHECK_ALLOWED_ROOTS/);
     await assert.rejects(() => checkFolder(outside), /outside THAI_CHECK_ALLOWED_ROOTS/);
+
+    if (process.platform === "win32") {
+      process.env[ALLOWED_ROOTS_ENV] = inside.toUpperCase();
+      const upperRoot = await checkFile(path.join(inside, "ok.txt"));
+      assert.equal(upperRoot.ok, true);
+    }
+
+    process.env[ALLOWED_ROOTS_ENV] = path.delimiter;
+    const delimiterOnly = await checkFile(path.join(outside, "bad.txt"));
+    assert.equal(delimiterOnly.ok, false);
+    assert.equal(delimiterOnly.findingCount, 1);
   } finally {
     if (previous === undefined) delete process.env[ALLOWED_ROOTS_ENV];
     else process.env[ALLOWED_ROOTS_ENV] = previous;
@@ -406,6 +419,10 @@ test("checkFolder honours exclude glob patterns for directories and files", asyn
   const byQuestion = await checkFolder(dir, { exclude: ["docs/gen.mi?.md"] });
   assert.equal(byQuestion.scannedFiles, 3);
   assert.equal(byQuestion.filesWithFindings, 2);
+
+  const blankPatterns = await checkFolder(dir, { exclude: ["", "  ", "./"] });
+  assert.equal(blankPatterns.scannedFiles, 4);
+  assert.equal(blankPatterns.filesWithFindings, 3);
 });
 
 test("skipCode handles nested fence markers, indented block boundaries, and blank lines", () => {
@@ -440,4 +457,71 @@ test("ignore markers tolerate extra spaces in the comment", () => {
   assert.equal(result.findings[0]?.script, "Han (CJK)");
   assert.equal(result.findings[0]?.line, 3);
   assert.equal(checkText(`<!--  thai-check-ignore-file  -->\n${CYRILLIC}`).findingCount, 0);
+});
+
+test("extensions normalize dots, skip blank entries, and fall back to defaults when all are blank", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "thai-check-ext-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  await writeFile(path.join(dir, "a.LOG"), CYRILLIC, "utf8");
+  await writeFile(path.join(dir, "b.md"), CYRILLIC, "utf8");
+
+  const noDot = await checkFolder(dir, { extensions: ["", "  ", "LOG"] });
+  assert.equal(noDot.scannedFiles, 1);
+  assert.equal(noDot.files[0]?.path, "a.LOG");
+
+  const blanks = await checkFolder(dir, { extensions: ["", "   "] });
+  assert.equal(blanks.scannedFiles, 1);
+  assert.equal(blanks.files[0]?.path, "b.md");
+});
+
+test("checkFolder handles unreadable directories and files and non-file entries through an injected reader", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "thai-check-reader-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const locked = path.join(dir, "locked");
+  const unreadable = path.join(dir, "unreadable.md");
+  await mkdir(locked, { recursive: true });
+  await writeFile(path.join(dir, "ok.md"), `${THAI_GREETING} ok`, "utf8");
+  await writeFile(unreadable, `${THAI_GREETING} unreadable`, "utf8");
+  await writeFile(path.join(locked, "secret.md"), CYRILLIC, "utf8");
+
+  const readDirectory: FolderReader["readDirectory"] = (directory) => readdir(directory, { withFileTypes: true });
+  const readFileText: FolderReader["readFile"] = (file) => readFile(file);
+  const reader: FolderReader = {
+    readDirectory: async (directory) => {
+      if (path.resolve(directory) === path.resolve(locked)) throw new Error("EACCES: permission denied");
+      if (path.resolve(directory) === path.resolve(dir)) {
+        const real = await readDirectory(directory);
+        const ghost = { name: "ghost.md", isDirectory: () => false, isFile: () => true } as unknown as Dirent;
+        const pipe = { name: "pipe", isDirectory: () => false, isFile: () => false } as unknown as Dirent;
+        return [...real, ghost, pipe];
+      }
+      return readDirectory(directory);
+    },
+    readFile: async (file) => {
+      if (path.resolve(file) === path.resolve(unreadable)) throw new Error("EIO: cannot read file");
+      return readFileText(file);
+    },
+  };
+
+  const result = await checkFolder(dir, {}, reader);
+  assert.equal(result.scannedFiles, 1);
+  assert.equal(result.skippedFiles, 2);
+  assert.equal(result.skippedDirectories, 1);
+  assert.equal(result.filesWithFindings, 0);
+  assert.equal(result.ok, true);
+
+  const failingRoot: FolderReader = {
+    readDirectory: () => Promise.reject(new Error("EACCES: locked root")),
+    readFile: readFileText,
+  };
+  await assert.rejects(() => checkFolder(dir, {}, failingRoot), /Cannot read directory: .*EACCES: locked root/);
+  const stringFailure: FolderReader = {
+    readDirectory: () => Promise.reject("plain failure"),
+    readFile: readFileText,
+  };
+  await assert.rejects(() => checkFolder(dir, {}, stringFailure), /\(plain failure\)/);
 });

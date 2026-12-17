@@ -18,9 +18,9 @@ import {
 
 export const SERVER_NAME = "thai-check";
 
-function readPackageVersion(): string {
+export function readPackageVersion(packageJsonUrl: string | URL = new URL("../package.json", import.meta.url)): string {
   try {
-    const raw = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+    const raw = readFileSync(packageJsonUrl, "utf8");
     const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && "version" in parsed) {
       const version = (parsed as { version?: unknown }).version;
@@ -146,7 +146,7 @@ function toolResult<T extends object>(result: T) {
   };
 }
 
-function toolError(error: unknown) {
+export function toolError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return {
     isError: true as const,

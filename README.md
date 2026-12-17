@@ -23,7 +23,7 @@ Input: `{ path?: string, extensions?: string[], exclude?: string[], max_findings
 Recursively scans a directory (default `.`) for files whose extension is in `extensions` (default: common text and code extensions such as `.md`, `.txt`, `.json`, `.ts`, `.tsx`, `.js`, `.py`, `.yml`, `.html`, `.css`).
 
 - Skips directories: `.git`, `node_modules`, `dist`, `build`, `coverage`, `vendor`, `.next`, `.nuxt`, `.turbo`, `.cache`, `.venv`, `venv`, `__pycache__`.
-- Skips paths matching `exclude` globs. `*` and `?` match within one path segment, `**` matches across segments. Patterns without `/` match file or directory names at any depth; patterns with `/` match the path relative to the scanned root. A trailing `/` or `/**` can target a directory (for example `generated/`, `docs/nested/**`). Matching is case-insensitive on Windows.
+- Skips paths matching `exclude` globs. `*` and `?` match within one path segment, `**` matches across segments. Patterns without `/` match file or directory names at any depth; patterns with `/` match the path relative to the scanned root. A trailing `/` or `/**` can target a directory (for example `generated/`, `docs/nested/**`). Matching is case-insensitive.
 - Skips files larger than 1 MiB and binary files (files containing a NUL byte in the first 8000 bytes).
 - Stops after `max_files` candidate files (1-5000, default 1000) and sets `truncated` when the limit is hit.
 - Errors when the target directory cannot be read. Directories nested inside it that cannot be read are counted in `skippedDirectories` and skipped.
@@ -85,6 +85,8 @@ npm run typecheck
 npm test
 npm run test:coverage
 ```
+
+The test suite covers 100% of lines, branches, and functions. Keep it there when changing code; use the injectable `FolderReader` parameter of `checkFolder` or the exported helpers in `server.ts` and `entry.ts` instead of suppressing coverage.
 
 ## Use with OpenCode
 

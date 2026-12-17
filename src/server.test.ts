@@ -7,6 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { run } from "./entry.js";
+import { readPackageVersion, toolError } from "./server.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const entry = path.join(here, "index.js");
@@ -174,6 +176,12 @@ test("check_folder scans a directory over stdio, honours exclude, and rejects a 
       assert.equal(excludedPayload.ok, true);
       assert.equal(excludedPayload.scannedFiles, 1);
 
+      const defaultPath = await client.callTool({ name: "check_folder", arguments: {} });
+      assert.notEqual((defaultPath as { isError?: unknown }).isError, true);
+      const defaultPayload = JSON.parse(firstText(defaultPath));
+      assert.equal(defaultPayload.ok, true);
+      assert.ok(defaultPayload.scannedFiles >= 1);
+
       const blank = await client.callTool({ name: "check_folder", arguments: { path: "   " } });
       assert.equal((blank as { isError?: unknown }).isError, true);
       assert.match(JSON.parse(firstText(blank)).error, /path must not be empty/);
@@ -181,4 +189,61 @@ test("check_folder scans a directory over stdio, honours exclude, and rejects a 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("readPackageVersion reads valid manifests and falls back to 0.0.0", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "thai-check-pkg-"));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const write = async (name: string, content: string): Promise<string> => {
+    const file = path.join(dir, name);
+    await writeFile(file, content, "utf8");
+    return file;
+  };
+
+  assert.equal(readPackageVersion(await write("good.json", JSON.stringify({ version: "1.2.3" }))), "1.2.3");
+  assert.equal(readPackageVersion(await write("null.json", "null")), "0.0.0");
+  assert.equal(readPackageVersion(await write("number.json", "5")), "0.0.0");
+  assert.equal(readPackageVersion(await write("empty-object.json", "{}")), "0.0.0");
+  assert.equal(readPackageVersion(await write("number-version.json", JSON.stringify({ version: 5 }))), "0.0.0");
+  assert.equal(readPackageVersion(await write("empty-version.json", JSON.stringify({ version: "" }))), "0.0.0");
+  assert.equal(readPackageVersion(await write("invalid.json", "{")), "0.0.0");
+  assert.equal(readPackageVersion(path.join(dir, "missing.json")), "0.0.0");
+});
+
+test("toolError formats Error and non-Error values", () => {
+  const fromError = toolError(new Error("boom"));
+  assert.equal(fromError.isError, true);
+  assert.deepEqual(JSON.parse(firstText(fromError)), { ok: false, error: "boom" });
+
+  const fromString = toolError("plain failure");
+  assert.equal(fromString.isError, true);
+  assert.deepEqual(JSON.parse(firstText(fromString)), { ok: false, error: "plain failure" });
+});
+
+test("run reports fatal errors and exits with code 1", async () => {
+  const errors: unknown[][] = [];
+  const exits: Array<number | string | undefined> = [];
+  const originalError = console.error;
+  const originalExit = process.exit;
+  console.error = (...args: unknown[]) => {
+    errors.push(args);
+  };
+  process.exit = ((code?: number) => {
+    exits.push(code);
+  }) as unknown as typeof process.exit;
+  try {
+    run(() => Promise.reject(new Error("boom")));
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+  } finally {
+    console.error = originalError;
+    process.exit = originalExit;
+  }
+  assert.equal(exits.length, 1);
+  assert.equal(exits[0], 1);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0]?.[0], "[thai-check] Fatal error:");
 });

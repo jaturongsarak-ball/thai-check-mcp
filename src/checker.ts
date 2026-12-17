@@ -272,7 +272,7 @@ function normalizeIgnoreScripts(ignoreScripts: readonly string[] | undefined): S
   const result = new Set<string>();
   if (!ignoreScripts) return result;
   for (const raw of ignoreScripts) {
-    const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+    const value = String(raw).trim().toLowerCase();
     if (!VALID_SCRIPT_NAMES.has(value)) {
       throw new Error(`Unknown script name in ignore_scripts: "${String(raw)}". Valid names: ${VALID_SCRIPT_NAME_LIST}`);
     }
@@ -294,11 +294,9 @@ function assertPathAllowed(resolved: string): void {
     .filter((part) => part.length > 0)
     .map((part) => path.resolve(part));
   if (roots.length === 0) return;
-  const caseInsensitive = process.platform === "win32";
-  const target = caseInsensitive ? resolved.toLowerCase() : resolved;
   const allowed = roots.some((rootValue) => {
-    const root = caseInsensitive ? rootValue.toLowerCase() : rootValue;
-    const relative = path.relative(root, target);
+    // path.relative compares case-insensitively on Windows and case-sensitively elsewhere.
+    const relative = path.relative(rootValue, resolved);
     return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
   });
   if (!allowed) throw new Error(`Path is outside ${ALLOWED_ROOTS_ENV}: ${resolved}`);
@@ -408,12 +406,11 @@ function maskMarkdownCode(characters: readonly string[]): Uint8Array {
   return masked;
 }
 
-/** Globs support *, **, and ?. Patterns without a slash match entry names at any depth. */
+/** Globs support *, **, and ?. Patterns without a slash match entry names at any depth. Matching is case-insensitive. */
 function globToRegExp(pattern: string): RegExp {
   let source = "^";
   for (let index = 0; index < pattern.length; index++) {
-    const char = pattern[index];
-    if (char === undefined) continue;
+    const char = pattern.charAt(index);
     if (char === "*") {
       if (pattern[index + 1] === "*") {
         index++;
@@ -435,7 +432,7 @@ function globToRegExp(pattern: string): RegExp {
     }
   }
   source += "$";
-  return new RegExp(source, process.platform === "win32" ? "i" : "");
+  return new RegExp(source, "i");
 }
 
 interface ExcludeMatcher {
@@ -445,7 +442,6 @@ interface ExcludeMatcher {
 function compileExcludes(patterns: readonly string[] | undefined): ExcludeMatcher[] {
   const matchers: ExcludeMatcher[] = [];
   for (const raw of patterns ?? []) {
-    if (typeof raw !== "string") continue;
     const normalized = raw.trim().replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
     if (!normalized) continue;
     const basenameOnly = !normalized.includes("/");
@@ -464,8 +460,7 @@ export function checkText(text: string, options: CheckOptions = {}): CheckResult
 
   const ignoredLines = new Set<number>();
   const rawLines = text.split("\n");
-  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex++) {
-    const lineText = rawLines[lineIndex] ?? "";
+  for (const [lineIndex, lineText] of rawLines.entries()) {
     if (IGNORE_FILE_PATTERN.test(lineText)) {
       return { ok: true, characterCount: characters.length, findingCount: 0, truncated: false, findings: [] };
     }
@@ -479,8 +474,7 @@ export function checkText(text: string, options: CheckOptions = {}): CheckResult
   let column = 1;
 
   for (let index = 0; index < characters.length; index++) {
-    const char = characters[index];
-    if (char === undefined) continue;
+    const char = characters[index]!;
 
     if ((masked === undefined || masked[index] !== 1) && !ignoredLines.has(line)) {
       const codePoint = char.codePointAt(0);
@@ -544,7 +538,21 @@ function looksBinary(buffer: Uint8Array): boolean {
   return false;
 }
 
-export async function checkFolder(folderPath: string, options: FolderCheckOptions = {}): Promise<FolderCheckResult> {
+export interface FolderReader {
+  readDirectory(directory: string): Promise<Dirent[]>;
+  readFile(file: string): Promise<Buffer>;
+}
+
+const defaultFolderReader: FolderReader = {
+  readDirectory: (directory) => readdir(directory, { withFileTypes: true }),
+  readFile: (file) => readFile(file),
+};
+
+export async function checkFolder(
+  folderPath: string,
+  options: FolderCheckOptions = {},
+  reader: FolderReader = defaultFolderReader,
+): Promise<FolderCheckResult> {
   if (!folderPath || !folderPath.trim()) throw new Error("path must not be empty");
   const root = path.resolve(process.cwd(), folderPath);
   assertPathAllowed(root);
@@ -570,10 +578,9 @@ export async function checkFolder(folderPath: string, options: FolderCheckOption
     );
 
   const walk = async (directory: string, isRoot = false): Promise<void> => {
-    if (truncated) return;
     let entries: Dirent[];
     try {
-      entries = await readdir(directory, { withFileTypes: true });
+      entries = await reader.readDirectory(directory);
     } catch (error) {
       if (isRoot) {
         const message = error instanceof Error ? error.message : String(error);
@@ -582,10 +589,11 @@ export async function checkFolder(folderPath: string, options: FolderCheckOption
       skippedDirectories++;
       return;
     }
-    entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
-    for (const entry of entries) {
+    const ordered = new Map(entries.map((entry) => [entry.name, entry]));
+    for (const name of [...ordered.keys()].sort()) {
       if (truncated) return;
-      const full = path.join(directory, entry.name);
+      const entry = ordered.get(name)!;
+      const full = path.join(directory, name);
       const relative = path.relative(root, full).split(path.sep).join("/");
       if (entry.isDirectory()) {
         if (SKIP_DIRECTORIES.has(entry.name)) continue;
@@ -614,7 +622,7 @@ export async function checkFolder(folderPath: string, options: FolderCheckOption
       skippedFiles++;
       continue;
     }
-    const buffer = await readFile(file).catch(() => undefined);
+    const buffer = await reader.readFile(file).catch(() => undefined);
     if (!buffer || looksBinary(buffer)) {
       skippedFiles++;
       continue;
