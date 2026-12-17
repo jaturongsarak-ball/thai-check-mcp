@@ -12,7 +12,7 @@
 ## Architecture
 
 - `src/index.ts`: entry point that connects the MCP server to stdio. Keep it thin. It carries the shebang used by `bin`.
-- `src/server.ts`: registers the MCP tools (`check_text`, `check_file`, `check_folder`, `list_scripts`) with Zod input and output schemas, reads the package version from `package.json`, and holds the compile-time assertions that tie the Zod output schemas to the TypeScript result types.
+- `src/server.ts`: registers the MCP tools (`check_text`, `check_file`, `check_folder`, `list_scripts`) with Zod input schemas where applicable and output schemas for every tool, reads the package version from `package.json`, and holds the compile-time assertions that tie the Zod output schemas to the TypeScript result types.
 - `src/checker.ts`: pure detection logic, allowed punctuation set, script ranges and samples (`listScripts`), Markdown code masking (fenced, indented, inline), ignore markers, allowed-roots check, exclude globs, folder walking, and file reading. No MCP imports here.
 - `src/*.test.ts`: node:test tests. `checker.test.ts` covers unit behavior; `server.test.ts` spawns `dist/index.js` and talks to it over stdio with the MCP client.
 
@@ -32,7 +32,7 @@
 
 ## Do not touch
 
-- `node_modules/` and `dist/` (generated).
+- Do not edit `node_modules/` or `dist/` by hand; regenerate `dist/` with `npm run build`. Both directories are gitignored.
 - Secrets or `.env` files (none should be added to this repository).
 
 ## Verification
