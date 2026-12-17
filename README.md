@@ -1,5 +1,7 @@
 # thai-check MCP
 
+Thai version: [README.th.md](README.th.md)
+
 Local MCP server (stdio) that finds characters outside Thai script, ASCII, and common punctuation in text and text files. It reports each finding with line, column, code point, script name, and surrounding context.
 
 ## Tools
