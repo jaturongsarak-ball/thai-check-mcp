@@ -3,6 +3,23 @@
   "version": "0.5.3",
   "private": true,
   "description": "Local MCP server that detects characters outside Thai script, ASCII, and common punctuation.",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "thai",
+    "unicode",
+    "script-detection",
+    "proofreading"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaturongsarak-ball/thai-check-mcp.git"
+  },
+  "homepage": "https://github.com/jaturongsarak-ball/thai-check-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/jaturongsarak-ball/thai-check-mcp/issues"
+  },
   "type": "module",
   "bin": {
     "thai-check-mcp": "dist/index.js"

@@ -68,7 +68,7 @@ To restrict which paths the server accepts, set the environment variable `THAI_C
 
 ```jsonc
 "environment": {
-  "THAI_CHECK_ALLOWED_ROOTS": "C:\\Users\\jatur\\Desktop"
+  "THAI_CHECK_ALLOWED_ROOTS": "C:\\path\\to\\allowed-root"
 }
 ```
 
@@ -105,8 +105,8 @@ Add the server to your global `opencode.jsonc` (or via `opencode mcp add`):
     "servers": {
       "thai_check": {
         "type": "local",
-        "command": ["node", "C:\\Users\\jatur\\Desktop\\General Projects\\thai_check_mcp\\dist\\index.js"],
-        "cwd": "C:\\Users\\jatur\\Desktop\\General Projects\\thai_check_mcp"
+        "command": ["node", "C:\\path\\to\\thai-check-mcp\\dist\\index.js"],
+        "cwd": "C:\\path\\to\\thai-check-mcp"
       }
     }
   }
@@ -114,3 +114,7 @@ Add the server to your global `opencode.jsonc` (or via `opencode mcp add`):
 ```
 
 After connecting, OpenCode exposes the tools as `thai_check_check_text`, `thai_check_check_file`, `thai_check_check_folder`, and `thai_check_list_scripts`.
+
+## License
+
+MIT
