@@ -1,0 +1,62 @@
+name: Bug report
+description: Report incorrect behavior or a crash in a tool
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Remove secrets, credentials, and private document contents before posting.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest input, tool call arguments, or sample document that shows the problem.
+      placeholder: |
+        1. Call check_document with ...
+        2. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options:
+        - check_text
+        - check_file
+        - check_folder
+        - check_document
+        - list_scripts
+        - setup or connection
+        - other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: thai-check MCP version
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node.js version, and client (for example OpenCode 2.5.1)
+      placeholder: "Windows 11, Node.js 24.18.0, OpenCode 2.5.1"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output or logs
+      description: Paste JSON output or error messages. Redact secrets and private content.
+      render: text
+    validations:
+      required: false

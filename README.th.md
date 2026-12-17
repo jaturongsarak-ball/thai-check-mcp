@@ -135,6 +135,10 @@ clone repository แล้วรัน `npm ci` และ `npm run build` จา
 
 หลังเชื่อมต่อแล้ว OpenCode จะแสดง tools เป็น `thai_check_check_text`, `thai_check_check_file`, `thai_check_check_folder`, `thai_check_check_document` และ `thai_check_list_scripts`
 
+## การมีส่วนร่วม
+
+ยินดีรับ issue และ pull request ดูวิธีตั้งค่าสำหรับพัฒนา โครงสร้างโปรเจกต์ และแนวทางได้ที่ [CONTRIBUTING.md](CONTRIBUTING.md) และใช้เทมเพลต issue สำหรับแจ้งบั๊กหรือขอฟีเจอร์
+
 ## สัญญาอนุญาต
 
 MIT

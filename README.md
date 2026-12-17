@@ -135,6 +135,10 @@ On macOS or Linux, use POSIX paths instead, for example `"command": ["node", "/p
 
 After connecting, OpenCode exposes the tools as `thai_check_check_text`, `thai_check_check_file`, `thai_check_check_folder`, `thai_check_check_document`, and `thai_check_list_scripts`.
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, project layout, and guidelines. Use the issue templates to report a bug or request a feature.
+
 ## License
 
 MIT

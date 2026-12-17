@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: English README
+    url: https://github.com/jaturongsarak-ball/thai-check-mcp/blob/main/README.md
+    about: Tools, options, installation, and OpenCode configuration.
+  - name: Thai README
+    url: https://github.com/jaturongsarak-ball/thai-check-mcp/blob/main/README.th.md
+    about: เอกสารภาษาไทยสำหรับ tools, ตัวเลือก, การติดตั้ง และการตั้งค่า OpenCode
