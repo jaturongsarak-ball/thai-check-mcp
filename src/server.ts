@@ -15,6 +15,7 @@ import {
   type FolderCheckResult,
   type ScriptListResult,
 } from "./checker.js";
+import { checkDocument, type DocumentCheckResult } from "./documents.js";
 
 export const SERVER_NAME = "thai-check";
 
@@ -40,7 +41,7 @@ const maxFindingsSchema = z
   .min(1)
   .max(MAX_FINDINGS_LIMIT)
   .optional()
-  .describe(`Maximum findings per text or file (1-${MAX_FINDINGS_LIMIT}, default ${DEFAULT_MAX_FINDINGS}).`);
+  .describe(`Maximum findings per text, file, or document (1-${MAX_FINDINGS_LIMIT}, default ${DEFAULT_MAX_FINDINGS}).`);
 
 const maxFilesSchema = z
   .number()
@@ -122,6 +123,20 @@ const scriptInfoSchema = z.object({
   codePoint: z.string(),
 });
 
+const documentFindingSchema = findingSchema.extend({
+  location: z.string(),
+});
+
+const documentOutputSchema = z.object({
+  ok: z.boolean(),
+  path: z.string(),
+  format: z.enum(["docx", "xlsx", "pdf"]),
+  characterCount: z.number().int(),
+  findingCount: z.number().int(),
+  truncated: z.boolean(),
+  findings: z.array(documentFindingSchema),
+});
+
 const scriptListOutputSchema = z.object({
   scripts: z.array(scriptInfoSchema),
 });
@@ -138,6 +153,7 @@ export type AssertCheckOutputMatches = Expect<IsEqual<z.infer<typeof checkOutput
 export type AssertFileOutputMatches = Expect<IsEqual<z.infer<typeof fileOutputSchema>, FileCheckResult>>;
 export type AssertFolderOutputMatches = Expect<IsEqual<z.infer<typeof folderOutputSchema>, FolderCheckResult>>;
 export type AssertScriptListOutputMatches = Expect<IsEqual<z.infer<typeof scriptListOutputSchema>, ScriptListResult>>;
+export type AssertDocumentOutputMatches = Expect<IsEqual<z.infer<typeof documentOutputSchema>, DocumentCheckResult>>;
 
 function toolResult<T extends object>(result: T) {
   return {
@@ -246,6 +262,34 @@ export function createServer(): McpServer {
           maxFiles: max_files,
           maxFindings: max_findings,
           skipCode: skip_code,
+          ignoreScripts: ignore_scripts,
+        });
+        return toolResult(result);
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "check_document",
+    {
+      title: "Check a DOCX, XLSX, or PDF document for foreign script characters",
+      description:
+        "Extract text from a .docx, .xlsx, or .pdf file (up to 20 MiB) and report characters outside Thai script, ASCII, and common punctuation. Supports ignore_scripts to allow chosen scripts (validated against list_scripts). Each finding includes a location: 'body' for DOCX, the worksheet name for XLSX, or 'page N' for PDF. PDFs must have a text layer; scanned image-only pages are not OCR'd.",
+      inputSchema: {
+        path: z
+          .string()
+          .describe("Path to the document to scan. Relative paths resolve from the server working directory. Supported extensions: .docx, .xlsx, .pdf."),
+        max_findings: maxFindingsSchema,
+        ignore_scripts: ignoreScriptsSchema,
+      },
+      outputSchema: documentOutputSchema,
+    },
+    async ({ path: documentPath, max_findings, ignore_scripts }) => {
+      try {
+        const result = await checkDocument(documentPath, {
+          maxFindings: max_findings,
           ignoreScripts: ignore_scripts,
         });
         return toolResult(result);

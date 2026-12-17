@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import JSZip from "jszip";
 import { run } from "./entry.js";
 import { readPackageVersion, toolError } from "./server.js";
 
@@ -14,6 +15,23 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const entry = path.join(here, "index.js");
 const packageJson = JSON.parse(readFileSync(path.join(here, "..", "package.json"), "utf8")) as { version: string };
 const CYRILLIC = String.fromCodePoint(0x0432);
+
+async function makeDocx(text: string): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+  );
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+  );
+  zip.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:body></w:document>`,
+  );
+  return zip.generateAsync({ type: "nodebuffer" });
+}
 
 async function withClient(run: (client: Client) => Promise<void>): Promise<void> {
   const transport = new StdioClientTransport({
@@ -40,13 +58,13 @@ function firstText(result: unknown): string {
   return first.text as string;
 }
 
-test("server reports the package version and lists four tools with output schemas", async () => {
+test("server reports the package version and lists five tools with output schemas", async () => {
   await withClient(async (client) => {
     assert.equal(client.getServerVersion()?.version, packageJson.version);
     const listed = await client.listTools();
     assert.deepEqual(
       listed.tools.map((tool) => tool.name).sort(),
-      ["check_file", "check_folder", "check_text", "list_scripts"],
+      ["check_document", "check_file", "check_folder", "check_text", "list_scripts"],
     );
     for (const tool of listed.tools) {
       assert.ok(tool.outputSchema, `expected an outputSchema for ${tool.name}`);
@@ -185,6 +203,39 @@ test("check_folder scans a directory over stdio, honours exclude, and rejects a 
       const blank = await client.callTool({ name: "check_folder", arguments: { path: "   " } });
       assert.equal((blank as { isError?: unknown }).isError, true);
       assert.match(JSON.parse(firstText(blank)).error, /path must not be empty/);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("check_document scans a DOCX over stdio and rejects unsupported extensions", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "thai-check-document-"));
+  try {
+    const docx = path.join(dir, "doc.docx");
+    await writeFile(docx, await makeDocx(`ok ${CYRILLIC}`));
+    await withClient(async (client) => {
+      const result = await client.callTool({ name: "check_document", arguments: { path: docx } });
+      assert.notEqual((result as { isError?: unknown }).isError, true);
+      const payload = JSON.parse(firstText(result));
+      assert.equal(payload.ok, false);
+      assert.equal(payload.format, "docx");
+      assert.equal(payload.findingCount, 1);
+      assert.equal(payload.findings[0].location, "body");
+      assert.equal(payload.findings[0].script, "Cyrillic");
+      assert.equal(payload.findings[0].codePoint, "U+0432");
+      assert.deepEqual((result as { structuredContent?: unknown }).structuredContent, payload);
+
+      const ignored = await client.callTool({
+        name: "check_document",
+        arguments: { path: docx, ignore_scripts: ["Cyrillic"] },
+      });
+      assert.equal(JSON.parse(firstText(ignored)).ok, true);
+
+      const unsupported = await client.callTool({ name: "check_document", arguments: { path: "notes.txt" } });
+      assert.equal((unsupported as { isError?: unknown }).isError, true);
+      assert.match(JSON.parse(firstText(unsupported)).error, /Unsupported document extension: \.txt/);
+      assert.equal((unsupported as { structuredContent?: unknown }).structuredContent, undefined);
     });
   } finally {
     await rm(dir, { recursive: true, force: true });

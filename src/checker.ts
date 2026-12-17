@@ -244,7 +244,7 @@ export interface FolderCheckOptions extends CheckOptions {
   maxFiles?: number;
 }
 
-function resolveMaxFindings(value: number | undefined): number {
+export function resolveMaxFindings(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return DEFAULT_MAX_FINDINGS;
   return Math.min(MAX_FINDINGS_LIMIT, Math.max(1, Math.trunc(value)));
 }
@@ -282,10 +282,10 @@ function normalizeIgnoreScripts(ignoreScripts: readonly string[] | undefined): S
 }
 
 /**
- * When THAI_CHECK_ALLOWED_ROOTS is set, checkFile and checkFolder only accept paths inside one of the
- * listed roots (separated by path.delimiter). When it is unset, any readable path is allowed.
+ * When THAI_CHECK_ALLOWED_ROOTS is set, checkFile, checkFolder, and checkDocument only accept paths
+ * inside one of the listed roots (separated by path.delimiter). When it is unset, any readable path is allowed.
  */
-function assertPathAllowed(resolved: string): void {
+export function assertPathAllowed(resolved: string): void {
   const raw = process.env[ALLOWED_ROOTS_ENV];
   if (!raw || !raw.trim()) return;
   const roots = raw

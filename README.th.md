@@ -4,7 +4,7 @@
 
 ฉบับภาษาอังกฤษ: [README.md](README.md)
 
-MCP server แบบ local (stdio) สำหรับตรวจหาอักขระนอกเหนือจากอักษรไทย ASCII และเครื่องหมายวรรคตอนทั่วไปในข้อความและไฟล์ข้อความ โดยรายงานแต่ละจุดที่พบพร้อมบรรทัด คอลัมน์ code point ชื่อ script และข้อความรอบ ๆ
+MCP server แบบ local (stdio) สำหรับตรวจหาอักขระนอกเหนือจากอักษรไทย ASCII และเครื่องหมายวรรคตอนทั่วไปในข้อความ ไฟล์ข้อความ และเอกสาร (DOCX, XLSX, PDF) โดยรายงานแต่ละจุดที่พบพร้อมบรรทัด คอลัมน์ code point ชื่อ script และข้อความรอบ ๆ
 
 ## เครื่องมือ (Tools)
 
@@ -34,6 +34,18 @@ MCP server แบบ local (stdio) สำหรับตรวจหาอัก
 
 ผลลัพธ์เป็น JSON ที่มี `ok`, `root`, `scannedFiles`, `skippedFiles`, `skippedDirectories`, `filesWithFindings`, `truncated` และ `files` โดยแต่ละรายการใน `files` คือไฟล์ที่มี finding ในรูปแบบ `{ path (relative กับ root, ใช้ forward slash), findingCount, truncated, findings }`
 
+### `check_document`
+
+อินพุต: `{ path: string, max_findings?: number, ignore_scripts?: string[] }`
+
+ดึงข้อความจากไฟล์ `.docx`, `.xlsx` หรือ `.pdf` ขนาดไม่เกิน 20 MiB แล้วตรวจหาอักขระนอกเหนือจากอักษรไทย ASCII และเครื่องหมายวรรคตอนทั่วไป path แบบ relative จะอ้างอิงจาก working directory ของ server
+
+- DOCX: อ่านเนื้อหาหลักของเอกสารด้วย `mammoth` finding ทุกจุดมี `location` เป็น `"body"` และ `line`/`column` เป็นตำแหน่งในข้อความที่ดึงออกมา
+- XLSX: อ่านทุก worksheet ด้วย `read-excel-file` แปลงค่าในแต่ละเซลล์เป็นข้อความและเชื่อมเซลล์ในแถวเดียวกันด้วย tab; `location` คือชื่อ worksheet และ `line` คือแถวในข้อความของ sheet ที่ดึงออกมา (ปกติตรงกับเลขแถวใน worksheet เมื่อข้อมูลเริ่มที่แถว 1)
+- PDF: ดึงข้อความจาก text layer ของทุกหน้าด้วย `unpdf` (PDF.js); `location` เป็น `page N` และ `line`/`column` เป็นตำแหน่งภายในหน้านั้น PDF ที่เป็นภาพสแกนอย่างเดียวจะไม่มี text layer จึงไม่มีการทำ OCR
+
+ผลลัพธ์เป็น JSON ที่มี `ok`, `path`, `format` (`"docx"`, `"xlsx"` หรือ `"pdf"`), `characterCount`, `findingCount`, `truncated` และ `findings` โดยแต่ละรายการใน `findings` มีฟิลด์เหมือน tool อื่นบวก `location`; finding จากทุกส่วนถูกรวมตามลำดับของเอกสารและตัดตาม `max_findings` ระบบไม่ตรวจหัวกระดาษ ท้ายกระดาษ comment และข้อความในรูปภาพ ไฟล์ที่เสียหาย เข้ารหัสไว้ หรือมีรหัสผ่านจะคืน error รองรับ `ignore_scripts` และ ignore markers ทำงานเมื่อข้อความที่ดึงออกมามี marker นั้นอยู่
+
 ### `list_scripts`
 
 ไม่รับอินพุต คืนค่า `{ scripts: [{ name, exampleChar, codePoint }] }` ซึ่งเป็นรายชื่อ script ทั้งหมดที่ finding รายงานได้ รวมถึง `Other` พร้อมตัวอย่างอักขระหนึ่งตัวต่อ script ใช้ชื่อเหล่านี้แบบตรงตัวใน `ignore_scripts`
@@ -48,14 +60,14 @@ MCP server แบบ local (stdio) สำหรับตรวจหาอัก
 
 ## ตัวเลือก (Options)
 
-- `max_findings`: 1 ถึง 500 ค่าเริ่มต้น 50 (ต่อข้อความหรือต่อไฟล์) ถ้ามี finding มากกว่านี้ รายการจะถูกตัดและ `truncated` เป็น true สำหรับเอกสารยาวที่มี finding เยอะ ควรเพิ่มค่าเข้าใกล้ 500 เพื่อไม่ให้ถูกตัด
+- `max_findings`: 1 ถึง 500 ค่าเริ่มต้น 50 (ต่อข้อความ ต่อไฟล์ หรือต่อเอกสาร) ถ้ามี finding มากกว่านี้ รายการจะถูกตัดและ `truncated` เป็น true สำหรับเอกสารยาวที่มี finding เยอะ ควรเพิ่มค่าเข้าใกล้ 500 เพื่อไม่ให้ถูกตัด
 - `skip_code`: เมื่อเป็น true จะข้ามโค้ดใน Markdown: fenced code block (backtick หรือ tilde ตั้งแต่ 3 ตัวขึ้นไป), indented code block (ช่องว่าง 4 ตัวหรือ tab ที่ต้นเอกสารหรือหลังบรรทัดว่าง) และ inline code span (ระดับบรรทัด จับคู่ backtick ที่ยาวเท่ากัน; run ที่จับคู่ไม่ได้จะถือเป็นข้อความปกติ) การทำงานนี้ประมาณ CommonMark และไม่ได้จัดการกรณีพิเศษของ code block ที่ซ้อนใน list หรือ blockquote
 - `ignore_scripts`: อาร์เรย์ชื่อ script ที่ต้องการข้าม ต้องมาจาก `list_scripts` (เช่น `["Cyrillic", "Han (CJK)"]`) การจับคู่ไม่สนตัวพิมพ์เล็ก-ใหญ่ ชื่อที่ไม่รู้จักจะถูกปฏิเสธพร้อม error ที่แสดงรายชื่อที่ถูกต้อง เพื่อไม่ให้การพิมพ์ผิดปิดการตรวจเงียบ ๆ
 - `exclude` (ใช้กับ `check_folder` เท่านั้น): pattern glob สำหรับ path ที่จะข้าม อธิบายไว้ด้านบน
 
 ## Ignore markers
 
-ข้อความและไฟล์สามารถข้าม finding ได้ด้วย marker แบบ HTML comment:
+ข้อความ ไฟล์ และข้อความที่ดึงจากเอกสารสามารถข้าม finding ได้ด้วย marker แบบ HTML comment:
 
 - `<!-- thai-check-ignore-next-line -->` ในบรรทัดหนึ่งจะข้าม finding ในบรรทัดถัดไป
 - `<!-- thai-check-ignore-file -->` ที่ตำแหน่งใดก็ได้ในข้อความจะข้ามทั้งข้อความหรือทั้งไฟล์
@@ -64,7 +76,7 @@ marker ยอมให้มีช่องว่างภายใน delimiter
 
 ## ความปลอดภัยและ allowed roots
 
-โดยค่าเริ่มต้น `check_file` และ `check_folder` อ่านไฟล์ UTF-8 ใดก็ได้ที่ผู้ใช้ OS ปัจจุบันอ่านได้ รวมถึง absolute path นอก working directory ผล finding มี `context` excerpt สั้น ๆ รอบอักขระที่ถูก flag
+โดยค่าเริ่มต้น `check_file`, `check_folder` และ `check_document` อ่านไฟล์ใดก็ได้ที่ผู้ใช้ OS ปัจจุบันอ่านได้ รวมถึง absolute path นอก working directory ผล finding มี `context` excerpt สั้น ๆ รอบอักขระที่ถูก flag
 
 ถ้าต้องการจำกัดว่า server จะรับ path ไหนบ้าง ให้ตั้ง environment variable `THAI_CHECK_ALLOWED_ROOTS` เป็น root หนึ่งรายการหรือมากกว่า คั่นด้วย platform path delimiter (`;` บน Windows, `:` บน POSIX) เมื่อตั้งค่าแล้ว path ใดที่อยู่นอก root เหล่านั้นจะถูกปฏิเสธพร้อม error ก่อนแตะ filesystem ส่วน relative path ยังอ้างอิงจาก working directory ของ server ตัวอย่าง config ของ OpenCode:
 
@@ -84,7 +96,7 @@ marker ยอมให้มีช่องว่างภายใน delimiter
 
 ## การพัฒนา (Development)
 
-ต้องใช้ Node.js 20 ขึ้นไป
+ต้องใช้ Node.js 22 ขึ้นไป
 
 ```sh
 npm install
@@ -94,9 +106,9 @@ npm test
 npm run test:coverage
 ```
 
-CI รัน typecheck, tests และ coverage บน Ubuntu และ Windows กับ Node.js 20 และ 24
+CI รัน typecheck, tests และ coverage บน Ubuntu และ Windows กับ Node.js 22 และ 24
 
-ชุดทดสอบครอบคลุม 100% ทั้ง lines, branches และ functions ควรรักษาระดับนี้ไว้เมื่อแก้โค้ด โดยใช้พารามิเตอร์ `FolderReader` แบบ injectable ของ `checkFolder` หรือ helper ที่ export จาก `server.ts` และ `entry.ts` แทนการปิด coverage
+ชุดทดสอบครอบคลุม 100% ทั้ง lines, branches และ functions ควรรักษาระดับนี้ไว้เมื่อแก้โค้ด โดยใช้พารามิเตอร์ `FolderReader` แบบ injectable ของ `checkFolder` หรือ helper ที่ export จาก `checker.ts`, `documents.ts`, `server.ts` และ `entry.ts` แทนการปิด coverage
 
 ## การใช้งานกับ OpenCode
 
@@ -119,7 +131,7 @@ clone repository แล้วรัน `npm ci` และ `npm run build` จา
 
 บน macOS หรือ Linux ให้ใช้ POSIX path แทน เช่น `"command": ["node", "/path/to/thai-check-mcp/dist/index.js"]` และ `"cwd": "/path/to/thai-check-mcp"`
 
-หลังเชื่อมต่อแล้ว OpenCode จะแสดง tools เป็น `thai_check_check_text`, `thai_check_check_file`, `thai_check_check_folder` และ `thai_check_list_scripts`
+หลังเชื่อมต่อแล้ว OpenCode จะแสดง tools เป็น `thai_check_check_text`, `thai_check_check_file`, `thai_check_check_folder`, `thai_check_check_document` และ `thai_check_list_scripts`
 
 ## สัญญาอนุญาต
 
