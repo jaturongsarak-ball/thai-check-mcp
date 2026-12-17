@@ -1,5 +1,7 @@
 # thai-check MCP
 
+[![CI](https://github.com/jaturongsarak-ball/thai-check-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/jaturongsarak-ball/thai-check-mcp/actions/workflows/ci.yml)
+
 Thai version: [README.th.md](README.th.md)
 
 Local MCP server (stdio) that finds characters outside Thai script, ASCII, and common punctuation in text and text files. It reports each finding with line, column, code point, script name, and surrounding context.
@@ -92,11 +94,13 @@ npm test
 npm run test:coverage
 ```
 
+CI runs typecheck, tests, and coverage on Ubuntu and Windows with Node.js 20 and 24.
+
 The test suite covers 100% of lines, branches, and functions. Keep it there when changing code; use the injectable `FolderReader` parameter of `checkFolder` or the exported helpers in `server.ts` and `entry.ts` instead of suppressing coverage.
 
 ## Use with OpenCode
 
-Add the server to your global `opencode.jsonc` (or via `opencode mcp add`):
+Clone the repository, run `npm ci` and `npm run build`, then add the server to your global `opencode.jsonc` (or via `opencode mcp add`):
 
 ```jsonc
 {
@@ -112,6 +116,8 @@ Add the server to your global `opencode.jsonc` (or via `opencode mcp add`):
   }
 }
 ```
+
+On macOS or Linux, use POSIX paths instead, for example `"command": ["node", "/path/to/thai-check-mcp/dist/index.js"]` and `"cwd": "/path/to/thai-check-mcp"`.
 
 After connecting, OpenCode exposes the tools as `thai_check_check_text`, `thai_check_check_file`, `thai_check_check_folder`, and `thai_check_list_scripts`.
 
