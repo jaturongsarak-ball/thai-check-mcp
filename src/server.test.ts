@@ -1,0 +1,184 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const entry = path.join(here, "index.js");
+const packageJson = JSON.parse(readFileSync(path.join(here, "..", "package.json"), "utf8")) as { version: string };
+const CYRILLIC = String.fromCodePoint(0x0432);
+
+async function withClient(run: (client: Client) => Promise<void>): Promise<void> {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [entry],
+    cwd: here,
+    stderr: "ignore",
+  });
+  const client = new Client({ name: "thai-check-test", version: "0.1.0" });
+  await client.connect(transport);
+  try {
+    await run(client);
+  } finally {
+    await client.close();
+  }
+}
+
+function firstText(result: unknown): string {
+  const content = (result as { content?: unknown }).content;
+  assert.ok(Array.isArray(content) && content.length > 0, "expected content array");
+  const first = content[0] as { type?: unknown; text?: unknown };
+  assert.equal(first.type, "text");
+  assert.equal(typeof first.text, "string");
+  return first.text as string;
+}
+
+test("server reports the package version and lists four tools with output schemas", async () => {
+  await withClient(async (client) => {
+    assert.equal(client.getServerVersion()?.version, packageJson.version);
+    const listed = await client.listTools();
+    assert.deepEqual(
+      listed.tools.map((tool) => tool.name).sort(),
+      ["check_file", "check_folder", "check_text", "list_scripts"],
+    );
+    for (const tool of listed.tools) {
+      assert.ok(tool.outputSchema, `expected an outputSchema for ${tool.name}`);
+    }
+  });
+});
+
+test("list_scripts returns valid names with examples that classify to the same script", async () => {
+  await withClient(async (client) => {
+    const result = await client.callTool({ name: "list_scripts", arguments: {} });
+    assert.notEqual((result as { isError?: unknown }).isError, true);
+    const payload = JSON.parse(firstText(result)) as {
+      scripts: Array<{ name: string; exampleChar: string; codePoint: string }>;
+    };
+    assert.deepEqual((result as { structuredContent?: unknown }).structuredContent, payload);
+    const cyrillic = payload.scripts.find((script) => script.name === "Cyrillic");
+    assert.equal(cyrillic?.codePoint, "U+0432");
+    assert.ok(payload.scripts.some((script) => script.name === "Han (CJK)"));
+    assert.ok(payload.scripts.some((script) => script.name === "Hangul"));
+    assert.ok(payload.scripts.some((script) => script.name === "Other"));
+  });
+});
+
+test("check_text rejects unknown ignore_scripts names with the valid list", async () => {
+  await withClient(async (client) => {
+    const result = await client.callTool({
+      name: "check_text",
+      arguments: { text: "ok", ignore_scripts: ["Cyrilic"] },
+    });
+    assert.equal((result as { isError?: unknown }).isError, true);
+    const payload = JSON.parse(firstText(result));
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /Unknown script name in ignore_scripts: "Cyrilic"/);
+    assert.match(payload.error, /Cyrillic/);
+    assert.match(payload.error, /Han \(CJK\)/);
+  });
+});
+
+test("check_text returns matching text and structuredContent with options", async () => {
+  await withClient(async (client) => {
+    const result = await client.callTool({
+      name: "check_text",
+      arguments: { text: `ok ${CYRILLIC} bad` },
+    });
+    assert.notEqual((result as { isError?: unknown }).isError, true);
+    const payload = JSON.parse(firstText(result));
+    assert.equal(payload.ok, false);
+    assert.equal(payload.findingCount, 1);
+    assert.equal(payload.findings[0].script, "Cyrillic");
+    assert.equal(payload.findings[0].codePoint, "U+0432");
+    assert.deepEqual((result as { structuredContent?: unknown }).structuredContent, payload);
+
+    const masked = await client.callTool({
+      name: "check_text",
+      arguments: { text: `    ${CYRILLIC}\n\`${CYRILLIC}\``, skip_code: true },
+    });
+    assert.equal(JSON.parse(firstText(masked)).ok, true);
+
+    const ignored = await client.callTool({
+      name: "check_text",
+      arguments: { text: CYRILLIC, ignore_scripts: ["cyrillic"] },
+    });
+    assert.equal(JSON.parse(firstText(ignored)).ok, true);
+
+    const marked = await client.callTool({
+      name: "check_text",
+      arguments: { text: `<!-- thai-check-ignore-next-line -->\n${CYRILLIC}` },
+    });
+    assert.equal(JSON.parse(firstText(marked)).ok, true);
+  });
+});
+
+test("check_file reports missing files with isError and honours skip_code on Markdown", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "thai-check-file-"));
+  try {
+    let missing: unknown = undefined;
+    await withClient(async (client) => {
+      missing = await client.callTool({
+        name: "check_file",
+        arguments: { path: "missing-file-for-thai-check-test.txt" },
+      });
+    });
+    assert.equal((missing as { isError?: unknown }).isError, true);
+    const payload = JSON.parse(firstText(missing));
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /File not found/);
+    assert.equal((missing as { structuredContent?: unknown }).structuredContent, undefined);
+
+    const markdown = path.join(dir, "doc.md");
+    await writeFile(markdown, `Intro \`${CYRILLIC}\` ok\n\n    ${CYRILLIC}\n`, "utf8");
+    await withClient(async (client) => {
+      const strictResult = await client.callTool({ name: "check_file", arguments: { path: markdown } });
+      assert.equal(JSON.parse(firstText(strictResult)).findingCount, 2);
+      const skippedResult = await client.callTool({
+        name: "check_file",
+        arguments: { path: markdown, skip_code: true },
+      });
+      assert.equal(JSON.parse(firstText(skippedResult)).ok, true);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("check_folder scans a directory over stdio, honours exclude, and rejects a blank path", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "thai-check-server-"));
+  try {
+    await writeFile(path.join(dir, "bad.md"), `ok ${CYRILLIC}`, "utf8");
+    await writeFile(path.join(dir, "good.md"), "ok", "utf8");
+    await withClient(async (client) => {
+      const result = await client.callTool({ name: "check_folder", arguments: { path: dir } });
+      assert.notEqual((result as { isError?: unknown }).isError, true);
+      const payload = JSON.parse(firstText(result));
+      assert.equal(payload.ok, false);
+      assert.equal(payload.scannedFiles, 2);
+      assert.equal(payload.skippedDirectories, 0);
+      assert.equal(payload.filesWithFindings, 1);
+      assert.equal(payload.files[0].path, "bad.md");
+      assert.equal(payload.files[0].findingCount, 1);
+      assert.deepEqual((result as { structuredContent?: unknown }).structuredContent, payload);
+
+      const excluded = await client.callTool({
+        name: "check_folder",
+        arguments: { path: dir, exclude: ["bad.md"] },
+      });
+      const excludedPayload = JSON.parse(firstText(excluded));
+      assert.equal(excludedPayload.ok, true);
+      assert.equal(excludedPayload.scannedFiles, 1);
+
+      const blank = await client.callTool({ name: "check_folder", arguments: { path: "   " } });
+      assert.equal((blank as { isError?: unknown }).isError, true);
+      assert.match(JSON.parse(firstText(blank)).error, /path must not be empty/);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
