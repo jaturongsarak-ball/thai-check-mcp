@@ -38,9 +38,13 @@ No input. Returns `{ scripts: [{ name, exampleChar, codePoint }] }` listing ever
 
 Every tool declares an `outputSchema` describing its result. Successful calls return the result twice: as pretty-printed JSON in `content` (text) and as a structured object in `structuredContent` that matches the schema. Failed calls set `isError: true` and return `{ ok: false, error: "..." }` as text without `structuredContent`.
 
+## Finding fields
+
+Each entry in `findings` has `index` (0-based code point offset in the text), `line` and `column` (1-based, counted in Unicode code points), `char`, `codePoint`, `script`, and `context`. Because columns count code points, Thai vowels and tone marks count as separate code points, so editor column numbers may differ slightly. Findings are counted per character: a 6-character foreign word produces 6 findings.
+
 ## Options
 
-- `max_findings`: 1-500, default 50. Per text or per file. When more findings exist the list is capped and `truncated` is true.
+- `max_findings`: 1-500, default 50. Per text or per file. When more findings exist the list is capped and `truncated` is true. For long documents with many findings, raise it toward 500 so the cap is not hit.
 - `skip_code`: when true, ignores Markdown code: fenced code blocks (three or more backticks or tildes), indented code blocks (four spaces or a tab at the start of the document or after a blank line), and inline code spans (line-scoped, matched by backtick runs of equal length; unmatched runs stay literal). This approximates CommonMark; code blocks nested in lists or blockquotes are not special-cased.
 - `ignore_scripts`: array of script names to ignore, taken from `list_scripts` (for example `["Cyrillic", "Han (CJK)"]`). Matching is case-insensitive. Unknown names are rejected with an error that lists the valid names, so typos cannot silently disable the check.
 - `exclude` (`check_folder` only): glob patterns for paths to skip, as described above.
@@ -72,7 +76,7 @@ To restrict which paths the server accepts, set the environment variable `THAI_C
 - ASCII (U+0000-U+007F)
 - Common punctuation listed in `ALLOWED_PUNCTUATION` (dashes, curly quotes, bullet, ellipsis, arrows, no-break space)
 
-Everything else is reported as a finding, labeled with its script (for example Cyrillic, Han (CJK), Hangul, Arabic, Greek, Hiragana, Katakana) or `Other` when unknown.
+Everything else is reported as a finding, labeled with its script (for example Cyrillic, Han (CJK), Hangul, Arabic, Greek, Hiragana, Katakana) or `Other` when unknown. This includes emoji, symbols, and invisible format characters such as zero-width spaces; when they are intentional, use ignore markers or `ignore_scripts` (for example `["Symbol", "Punctuation/Format"]`).
 
 ## Development
 
