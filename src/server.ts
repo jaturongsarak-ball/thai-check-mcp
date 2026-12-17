@@ -68,7 +68,7 @@ const excludeSchema = z
   .array(z.string())
   .optional()
   .describe(
-    "Glob patterns for paths to skip while scanning a folder, for example ['generated', '**/*.min.md']. * and ? match within one path segment, ** matches across segments. Patterns without '/' match file or directory names at any depth; patterns with '/' match the path relative to the scanned root. A trailing '/' or '/**' can target a directory.",
+    "Glob patterns for paths to skip while scanning a folder, for example ['generated', '**/*.min.md']. * and ? match within one path segment, ** matches across segments. Patterns without '/' match file or directory names at any depth; patterns with '/' match the path relative to the scanned root. A trailing '/' or '/**' can target a directory. Matching is case-insensitive.",
   );
 
 const findingSchema = z.object({
